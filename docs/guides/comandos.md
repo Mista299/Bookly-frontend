@@ -3,7 +3,7 @@
 Todos se ejecutan desde `frontend/`:
 
 ```bash
-cd /home/mista/Escritorio/udea/2026-II/calidad-software/Proyecto-FE/frontend
+cd frontend
 ```
 
 ---
@@ -177,7 +177,8 @@ Causas, en orden de probabilidad:
 
 ```
 frontend/
-├── scripts/               # todo.sh, conectar.sh, desarrollo.sh, mfa-codigo.mjs
+├── docs/                  # documentación organizada por tema
+├── scripts/               # scripts de Android y MFA
 ├── tests/e2e/             # suite Playwright (393 tests) + seed
 ├── android/               # proyecto Android nativo (Capacitor)
 │   ├── app/build/outputs/  # APKs y AAB generados
@@ -187,5 +188,5 @@ frontend/
 │   ├── lib/styles/        # tokens de diseño (paleta, tipografía, spacing)
 │   ├── lib/components/    # UI compartida
 │   └── routes/            # páginas por rol
-└── MOBILE-README.md       # documentación del APK
+└── docs/mobile/apk-android.md # referencia del APK y testing móvil
 ```

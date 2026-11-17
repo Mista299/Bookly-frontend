@@ -33,7 +33,7 @@
 | FASE 3 — Suite de tests | ✅ | **393 tests en verde** (no 1000: el plan original era paramétrico) |
 | FASE 4 — UI/UX móvil | ✅ | Safe areas, barra "Más", targets 44px, contraste AA, fuentes offline |
 | FASE 5 — Corrección de bugs | ✅ | 7 bugs reales del frontend corregidos |
-| FASE 6 — Entregables | ✅ | Ver MOBILE-README.md |
+| FASE 6 — Entregables | ✅ | Ver `docs/mobile/apk-android.md` |
 
 ## Lo que se cambió respecto al plan original
 
@@ -236,7 +236,7 @@ for each spec:
   repeat until 0 fallos P0/P1
 ```
 - Cada fix de frontend **debe** ir acompañado de un test de regresión.
-- Los bugs de backend se listan en `BUGS-BACKEND.md` con endpoint, request, response real, esperado, y severidad (hay 3 documentados ya en `tests/e2e/README.md`).
+- Los bugs de backend se listan en `BUGS-BACKEND.md` con endpoint, request, response real, esperado, y severidad (hay 3 documentados ya en `docs/development/tests-e2e.md`).
 
 ---
 
@@ -315,7 +315,7 @@ for each spec:
 
 | # | Entregable | Ruta |
 |---|---|---|
-| E1 | Plan maestro | `PLAN_MOVIL_APK_TESTING_UIUX.md` (este archivo) |
+| E1 | Plan maestro | `docs/mobile/plan-apk-testing-uiux.md` (este archivo) |
 | E2 | APK debug | `android/app/build/outputs/apk/debug/app-debug.apk` |
 | E3 | **APK release firmado** | `android/app/build/outputs/apk/release/app-release.apk` |
 | E4 | AAB para Play | `android/app/build/outputs/bundle/release/app-release.aab` |
@@ -323,8 +323,8 @@ for each spec:
 | E6 | Tests (1000) | `tests/e2e/*.spec.ts` |
 | E7 | Reporte Playwright | `playwright-report/index.html` |
 | E8 | Bugs backend | `BUGS-BACKEND.md` |
-| E9 | Sistema de diseño | `src/lib/styles/_tokens.scss` + `DESIGN-HANDOFF.md` |
-| E10 | Changelog móvil | `MOBILE-README.md` |
+| E9 | Sistema de diseño | `src/lib/styles/_tokens.scss` + `docs/design/implementation-handoff.md` |
+| E10 | Changelog móvil | `docs/mobile/apk-android.md` |
 
 ---
 

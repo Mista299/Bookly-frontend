@@ -500,7 +500,7 @@ Specs prioritarios (cubren 12 HU):
 9. `feat(admin): auditoria (HU-19)`
 10. `feat(auth): MFA (HU-18)`
 11. `feat(admin): profile seguridad`
-12. `chore: a11y, lighthouse, responsive pass (DESIGN-HANDOFF matrix)`
+12. `chore: a11y, lighthouse, responsive pass (docs/design/implementation-handoff.md matrix)`
 13. `docs: README + screenshots + diagramas C4`
 
 ---
