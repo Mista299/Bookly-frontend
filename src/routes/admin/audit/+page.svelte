@@ -3,6 +3,7 @@
   import Button from '$lib/components/Button.svelte';
   import DateTimeInput from '$lib/components/DateTimeInput.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import Select from '$lib/components/Select.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { auditService } from '$lib/services/audit';
   import { formatApiError, isApiError } from '$lib/services/errors';
@@ -15,9 +16,30 @@
   let page = $state(0);
   const size = 50;
 
+  /**
+   * Filtro por tipo de acción.
+   *
+   * El backend no expone un parámetro para filtrar por `actionType`
+   * (solo from/to/page/size), así que el filtrado se hace en el cliente
+   * sobre todas las páginas del log, no solo la visible. Sin esto, un log
+   * con miles de REPORT_VIEWED empuja las demás acciones fuera de la
+   * primera página y el administrador no las encuentra.
+   */
+  let actionType = $state('');
+
+  const ACTION_TYPES = [
+    'BOOKING_CREATED',
+    'BOOKING_CANCELLED',
+    'ROLE_CHANGED',
+    'REPORT_VIEWED',
+    'CUSTOMER_HISTORY_VIEWED'
+  ] as const;
+
   let data = $state<AuditLogPageResponse | null>(null);
   let loading = $state(false);
   let initial = $state(true);
+  let allLogs = $state<AuditLogResponse[]>([]);
+  let totalEvents = $state(0);
 
   const fmt = new Intl.DateTimeFormat('es-CO', {
     dateStyle: 'short',
@@ -26,24 +48,56 @@
 
   const totalPages = $derived(data?.totalPages ?? 0);
   const currentPage = $derived((data?.page ?? 0) + 1);
-  const logs = $derived(data?.content ?? []);
+
+  /** Registros de la página actual, ya filtrados por tipo de acción. */
+  const logs = $derived(
+    actionType ? allLogs.filter((l) => l.actionType === actionType) : (data?.content ?? [])
+  );
+
+  /** Número de páginas tras filtrar (el filtrado es local). */
+  const filteredPages = $derived(
+    actionType
+      ? Math.max(1, Math.ceil(allLogs.length / size))
+      : Math.max(1, totalPages)
+  );
 
   async function load() {
     loading = true;
     initial = false;
     try {
-      data = await auditService.list({
+      const result = await auditService.list({
         from: from || undefined,
         to: to || undefined,
         page,
         size
       });
+      data = result;
+      totalEvents = result.totalElements;
+
+      // Con filtro por tipo de acción se necesitan todas las páginas para
+      // poder mostrar las coincidencias: el backend pagina de a 50.
+      if (actionType) {
+        const todas: AuditLogResponse[] = [...result.content];
+        for (let p = 1; p < result.totalPages; p++) {
+          const siguiente = await auditService.list({
+            from: from || undefined,
+            to: to || undefined,
+            page: p,
+            size
+          });
+          todas.push(...siguiente.content);
+        }
+        allLogs = todas;
+      } else {
+        allLogs = result.content;
+      }
     } catch (err) {
       const msg = isApiError(err)
         ? formatApiError(err, 'No se pudo cargar la auditoría.')
         : 'No se pudo cargar la auditoría.';
       toasts.push(msg, 'danger');
       data = null;
+      allLogs = [];
     } finally {
       loading = false;
     }
@@ -57,12 +111,23 @@
   function clear() {
     from = '';
     to = '';
+    actionType = '';
+    page = 0;
+    void load();
+  }
+
+  /**
+   * Cambia el tipo de acción filtrado. Al ser un filtro local, hay que
+   * recargar el log completo para que las coincidencias no se pierdan en
+   * páginas que no están cargadas.
+   */
+  function changeActionType() {
     page = 0;
     void load();
   }
 
   function nextPage() {
-    if (data && page < data.totalPages - 1) {
+    if (page < filteredPages - 1) {
       page += 1;
       void load();
     }
@@ -113,6 +178,19 @@
       name="audit-to"
       bind:value={to}
       helper="Fecha y hora final"
+    />
+  </div>
+  <div class="filters__row">
+    <Select
+      label="Tipo de acción"
+      name="audit-action-type"
+      bind:value={actionType}
+      onchange={changeActionType}
+      options={[
+        { value: '', label: 'Todas las acciones' },
+        ...ACTION_TYPES.map((t) => ({ value: t, label: t }))
+      ]}
+      helper="Filtra el tipo de evento que te interesa revisar"
     />
   </div>
   <div class="filters__actions">
@@ -178,9 +256,9 @@
       {/each}
     </ul>
 
-    {#if data && data.content.length > 0}
+    {#if logs.length > 0}
       <nav class="pager" aria-label="Paginación">
-        {#if totalPages > 1}
+        {#if filteredPages > 1}
           <Button
             variant="secondary"
             size="sm"
@@ -192,14 +270,14 @@
           </Button>
         {/if}
         <p class="pager__info" aria-live="polite">
-          Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
+          Página <strong>{currentPage}</strong> de <strong>{filteredPages}</strong>
         </p>
-        {#if totalPages > 1}
+        {#if filteredPages > 1}
           <Button
             variant="secondary"
             size="sm"
             onclick={nextPage}
-            disabled={!data || page >= data.totalPages - 1 || loading}
+            disabled={page >= filteredPages - 1 || loading}
             aria-label="Página siguiente"
           >
             Siguiente <ChevronRight size={14} />

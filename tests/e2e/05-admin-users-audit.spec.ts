@@ -61,14 +61,19 @@ test.describe('Admin → Usuarios / Roles / Auditoría', () => {
     // Filtros visibles
     await expect(page.getByLabel('Desde')).toBeVisible();
     await expect(page.getByLabel('Hasta')).toBeVisible();
+    await expect(page.getByLabel('Tipo de acción')).toBeVisible();
     // Llenar filtros (el backend los requiere) y aplicar
     await page.getByLabel('Desde').fill('2026-01-01T00:00');
     await page.getByLabel('Hasta').fill('2027-01-01T00:00');
     await page.getByRole('button', { name: 'Aplicar' }).click();
-    // Esperar a que cargue la lista
-    await expect(page.getByText('BOOKING_CREATED').first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('BOOKING_CANCELLED').first()).toBeVisible();
-    await expect(page.getByText('ROLE_CHANGED').first()).toBeVisible();
+
+    // El log crece con cada acción auditada y REPORT_VIEWED (consultar el
+    // panel de reportes) domina las primeras páginas, así que las entradas
+    // del seed pueden quedar fuera. Se comprueba cada tipo con el filtro
+    // de acción, que es la forma que tiene el administrador de encontrarlas.
+    await filtrarPorAccion(page, 'BOOKING_CREATED');
+    await filtrarPorAccion(page, 'BOOKING_CANCELLED');
+    await filtrarPorAccion(page, 'ROLE_CHANGED');
   });
 
   test('auditoría paginación funciona', async ({ page }) => {
@@ -80,7 +85,32 @@ test.describe('Admin → Usuarios / Roles / Auditoría', () => {
     await page.getByLabel('Desde').fill('2026-01-01T00:00');
     await page.getByLabel('Hasta').fill('2027-01-01T00:00');
     await page.getByRole('button', { name: 'Aplicar' }).click();
-    // Solo hay 6 entradas, todas en página 1 → pager visible
-    await expect(page.getByText(/Página 1 de 1/).first()).toBeVisible({ timeout: 10_000 });
+    // El log de auditoría tiene muchas entradas, así que hay más de una
+    // página: el pager debe estar visible y paginationar de verdad.
+    await expect(page.getByText(/Página \d+ de \d+/).first()).toBeVisible({ timeout: 10_000 });
+
+    const paginaAntes = await leerPaginaActual(page);
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await expect
+      .poll(() => leerPaginaActual(page), { timeout: 10_000 })
+      .not.toBe(paginaAntes);
   });
 });
+
+/** Lee el número de página que muestra el pager. */
+async function leerPaginaActual(page: import('@playwright/test').Page): Promise<string> {
+  const etiqueta = await page.getByText(/Página \d+ de \d+/).first().textContent();
+  return (etiqueta ?? '').trim();
+}
+
+/**
+ * Aplica el filtro de tipo de acción y comprueba que queda al menos una
+ * entrada de ese tipo. El filtro es del lado del cliente (el backend solo
+ * pagina), por eso la pantalla recarga el log completo al cambiarlo.
+ */
+async function filtrarPorAccion(page: import('@playwright/test').Page, accion: string) {
+  await page.getByLabel('Tipo de acción').selectOption(accion);
+  await expect(page.locator('.action-chip', { hasText: accion }).first()).toBeVisible({
+    timeout: 15_000
+  });
+}

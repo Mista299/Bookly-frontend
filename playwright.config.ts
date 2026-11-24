@@ -7,6 +7,17 @@ export default defineConfig({
   workers: 1,
   timeout: 30_000,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
+  // Playwright levanta el servidor de desarrollo si no está corriendo. Sin esto
+  // la suite falla con ERR_CONNECTION_REFUSED cuando el dev server se cae
+  // (por ejemplo, si otro proceso lo reinicia).
+  webServer: {
+    command: 'npm run dev',
+    url: 'http://127.0.0.1:5173',
+    reuseExistingServer: true,
+    timeout: 120_000,
+    stdout: 'ignore',
+    stderr: 'pipe'
+  },
   use: {
     baseURL: 'http://127.0.0.1:5173',
     headless: true,

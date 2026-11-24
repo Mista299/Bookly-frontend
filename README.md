@@ -34,9 +34,45 @@ npm run dev              # servidor web de desarrollo
 npm run build            # build web de producción
 npm run check            # validaciones TypeScript y Svelte
 npm run test:e2e         # pruebas E2E
+npm run dataload         # carga datos de demostración en la base
 npm run android:apk      # APK debug
 npm run android:apk:release
 ```
+
+## Datos de demostración
+
+`npm run dataload` puebla la base con un salón de belleza completo y
+coherente: usuarios de los tres roles, catálogo de servicios, profesionales
+con **horarios de trabajo** (agenda y turnos), reservas pasadas y futuras,
+bloqueos de agenda, recursos físicos limitados y su auditoría.
+
+```bash
+npm run dataload           # genera los datos
+npm run dataload:reset     # borra lo anterior y regenera
+npm run dataload:verificar # 20 controles de integridad sobre los datos
+```
+
+Los datos son **deterministas** (semilla fija): la misma semilla produce
+siempre la misma base, así que las pruebas son reproducibles. Se puede
+cambiar con `DATALOAD_SEED`.
+
+Las reservas no son aleatorias: cada una cae dentro del horario publicado
+de su profesional, dura lo que dura el servicio y no se solapa con otra
+(es lo mismo que valida el backend al crearlas).
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | `admin@bookly.local` | `Admin123!Pass` (pide MFA) |
+| Profesional | `prof.sofia@bookly.local` | `Prof123!Pass` |
+| Cliente | `cliente.maria@bookly.local` | `Client123!Pass` |
+
+El administrador queda con MFA enrolado: el código de 6 dígitos se obtiene con
+`npm run mfa:codigo`.
+
+> Si después de generar los datos corrés la suite E2E, su seed agrega
+> servicios y reservas propios que no siguen estas reglas. Para volver al
+> estado limpio: `npm run dataload:reset`.
+
 
 ## Documentación
 
@@ -97,4 +133,32 @@ frontend/
 ├── capacitor.config.ts
 ├── package.json
 └── vite.config.js
+```
+
+## Funcionalidad del Sprint 3
+
+Rutas nuevas, con su historia de usuario:
+
+| Ruta | HU | Qué hace |
+|---|---|---|
+| `/admin/reports` | HU-15, HU-16 | Ocupación de agendas (barras por día y por profesional) y uso general de la plataforma. El panel de uso exige MFA. |
+| `/admin/resources` | HU-11 | Registro de recursos físicos de capacidad limitada y su asociación con servicios. |
+| `/professional/blocks` | HU-05 | Bloqueos temporales de agenda. Si hay citas confirmadas en la franja, el backend rechaza el bloqueo y la pantalla lista las afectadas. |
+| `/professional/agenda` | HU-14 | Agenda del día y consulta por rango de fechas. |
+| `/customer/agenda` | HU-13 | Historial paginado con filtros de fecha, estado y orden. |
+
+Si una reserva se rechaza porque el recurso físico del servicio ya no está
+libre, la pantalla de reserva lo explica con un aviso y sugiere otra franja.
+
+El detalle de la implementación y de los problemas encontrados durante el
+Sprint 3 está en [`docs/PLAN-SPRINT3-FRONTEND.md`](docs/PLAN-SPRINT3-FRONTEND.md).
+
+### Requisito del backend para el APK
+
+El APK no usa el proxy de Vite: el WebView de Capacitor llama directamente a
+`http://localhost:18080`. Para que el preflight CORS no falle, el backend debe
+aceptar el origen `http://localhost`:
+
+```properties
+app.cors.allowed-origins=http://127.0.0.1:5173,http://localhost:5173,http://localhost
 ```

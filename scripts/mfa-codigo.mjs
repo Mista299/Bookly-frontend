@@ -42,11 +42,67 @@ function encryptionKey() {
   );
 }
 
+/**
+ * Ejecuta una consulta SQL contra la base de datos que USA EL BACKEND.
+ *
+ * Antes estaba fijo a `docker exec backendcf-db ... -d backendcf`, que es
+ * otra base: el admin aparecía como "sin MFA enrolado" aunque lo tuviera.
+ * Ahora se resuelve la base leyendo el DB_URL del proceso del backend vivo,
+ * con las mismas variables de entorno que usa la suite E2E.
+ */
+function psqlQuery(sql, flags = '-tAc') {
+  // `-c` debe ser el último argumento de psql y un flag agrupado como `-tAc`
+  // no puede convivir con `-c` (psql lo lee como la opción -c sin valor y
+  // descarta el SQL). Por eso se separa la "c" del grupo.
+  const clean = flags.replace(/-[a-zA-Z]*c[a-zA-Z]*/g, (m) => m.replace(/c/g, ''));
+  const container = process.env.E2E_DB_CONTAINER ?? 'backendcf-db';
+  const mode = process.env.E2E_DB_MODE;
+
+  let dbMode = mode;
+  if (dbMode !== 'docker' && dbMode !== 'local') {
+    const backendUrl =
+      process.env.DB_URL ?? process.env.E2E_DB_URL ?? backendDbUrlFromProcess();
+    dbMode =
+      backendUrl && !/localhost|127\.0\.0\.1/.test(backendUrl) ? 'docker' : 'local';
+  }
+
+  if (dbMode === 'docker') {
+    const name = process.env.E2E_DB_NAME ?? 'backendcf';
+    const user = process.env.E2E_DB_USER ?? 'backendcf';
+    return `docker exec ${container} psql -U ${user} -d ${name} ${clean} -c ${JSON.stringify(sql)}`;
+  }
+
+  const host = process.env.E2E_DB_HOST ?? '127.0.0.1';
+  const port = process.env.E2E_DB_PORT ?? '55432';
+  const name = process.env.E2E_DB_NAME ?? 'bookly_test';
+  const user = process.env.E2E_DB_USER ?? 'bookly_test';
+  const pass = process.env.E2E_DB_PASSWORD ?? 'bookly_test_local_2026';
+  return `PGPASSWORD=${JSON.stringify(pass)} psql -h ${host} -p ${port} -U ${user} -d ${name} ${clean} -c ${JSON.stringify(sql)}`;
+}
+
+/** Deduce el JDBC url del backend corriendo leyendo el entorno del proceso java. */
+function backendDbUrlFromProcess() {
+  try {
+    const pid = execSync(
+      `ps -eo pid,args | grep '[b]ackendcf-0.0.1-SNAPSHOT.jar' | awk '{print $1}' | head -1`,
+      { encoding: 'utf8' }
+    ).trim();
+    if (!pid) return null;
+    const env = execSync(`tr '\\0' '\\n' < /proc/${pid}/environ`, { encoding: 'utf8' });
+    const match = env.match(/^DB_URL=(.+)$/m);
+    return match ? match[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Lee y descifra el secret MFA enrolado de un usuario. */
 function readSecret(userEmail) {
   const enc = execSync(
-    `docker exec backendcf-db psql -U backendcf -d backendcf -tAc ` +
-      `"SELECT mfa_secret_encrypted FROM app_user WHERE email='${userEmail.replace(/'/g, "''")}';"`,
+    psqlQuery(
+      `SELECT mfa_secret_encrypted FROM app_user WHERE email='${userEmail.replace(/'/g, "''")}';`,
+      '-tAc'
+    ),
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
   ).trim();
 
@@ -93,10 +149,11 @@ function segundosRestantes() {
  */
 if (args.includes('--reset')) {
   execSync(
-    `docker exec backendcf-db psql -U backendcf -d backendcf -c ` +
-      `"UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL ` +
-      `WHERE email='${email.replace(/'/g, "''")}';" ` +
-      `"DELETE FROM mfa_trusted_device WHERE user_id=(SELECT id FROM app_user WHERE email='${email.replace(/'/g, "''")}');"`,
+    psqlQuery(
+      `UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL ` +
+        `WHERE email='${email.replace(/'/g, "''")}';` +
+        `DELETE FROM mfa_trusted_device WHERE user_id=(SELECT id FROM app_user WHERE email='${email.replace(/'/g, "''")}');`
+    ),
     { stdio: 'ignore' }
   );
   console.log(`MFA deshabilitado para ${email}.`);

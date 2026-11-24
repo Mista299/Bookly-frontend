@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { TOTP, Secret } from 'otpauth';
+import { psql, psqlSafe } from './db';
 
 const BACKEND = 'http://127.0.0.1:18080';
 const FRONTEND = 'http://127.0.0.1:5173';
@@ -57,12 +58,23 @@ export async function loginAdmin(page: Page) {
   }
 
   // /login/mfa → recuperamos el secret enrolado de la base de datos.
-  const secret = await readEnrolledSecret('admin@bookly.local');
+  let secret = await readEnrolledSecret('admin@bookly.local');
   if (!secret) {
-    throw new Error(
-      'El admin está enrolado en MFA pero no se pudo leer el secret. ' +
-        "Ejecuta resetMfaForUser('admin@bookly.local') antes del login."
-    );
+    // El secret no se puede leer (clave distinta, fila corrupta, secret
+    // rotado...). En vez de morir, reseteamos el MFA y dejamos que el
+    // backend pida el enrolamiento: el flujo /login/mfa-setup lo resuelve.
+    await resetMfaForUser('admin@bookly.local');
+    await page.goto('/login');
+    await page.waitForLoadState('networkidle', { timeout: 15_000 });
+    await page.getByLabel('Correo electrónico').fill(CREDS.admin.email);
+    await page.getByLabel('Contraseña').fill(CREDS.admin.password);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForURL(/\/login\/(mfa|mfa-setup|admin)/, { timeout: 15_000 });
+
+    if (/\/admin/.test(page.url())) return;
+    await completeMfaSetup(page);
+    await page.waitForURL(/\/admin/, { timeout: 15_000 });
+    return;
   }
   await verifyMfaCode(page, secret);
   await page.waitForURL(/\/admin/, { timeout: 15_000 });
@@ -107,34 +119,51 @@ export async function loginAdminFull(page: Page, knownSecret?: string): Promise<
  * Si no se puede descifrar, devuelve null y el caller resetea el MFA.
  */
 export async function readEnrolledSecret(email: string): Promise<string | null> {
-  const { exec } = await import('node:child_process');
-
-  const encrypted = await new Promise<string | null>((resolve) => {
-    exec(
-      `docker exec backendcf-db psql -U backendcf -d backendcf -tAc "SELECT mfa_secret_encrypted FROM app_user WHERE email='${email}';" 2>/dev/null`,
-      (err, stdout) => {
-        if (err) return resolve(null);
-        const value = stdout.trim();
-        resolve(value && value !== '' ? value : null);
-      }
-    );
-  });
+  const stdout = await psqlSafe(
+    `SELECT mfa_secret_encrypted FROM app_user WHERE email='${email}';`,
+    '-tAc'
+  );
+  const encrypted = stdout.trim();
   if (!encrypted) return null;
 
-  // Clave de cifrado: .env del backend o variable de entorno.
+  // Clave de cifrado: variable de entorno o .env del backend.
+  // Se prueban varias rutas porque el backend puede vivir en `backend/cf` o en
+  // `backendcf` (dos carpetas distintas en el repositorio) y el nombre cambió
+  // con el tiempo. Antes solo se miraba una ruta fija y, si no exist��a, el
+  // descifrado fallaba en silencio -> los tests de admin morían con
+  // "no se pudo leer el secret".
   let key = process.env.MFA_ENCRYPTION_KEY ?? '';
   if (!key) {
-    const { readFileSync } = await import('node:fs');
-    const envPath =
-      process.env.BACKEND_ENV ?? '/home/mista/Escritorio/udea/2026-II/calidad-software/Proyecto-FE/backendcf/.env';
-    try {
-      const m = readFileSync(envPath, 'utf8').match(/^MFA_ENCRYPTION_KEY=(.+)$/m);
-      if (m) key = m[1].trim();
-    } catch {
-      // sin .env legible
+    const { readFileSync, existsSync } = await import('node:fs');
+    const backendRoot =
+      process.env.BACKEND_ROOT ??
+      '/home/mista/Escritorio/udea/2026-II/calidad-software/Proyecto-FE';
+    const candidates = [
+      process.env.BACKEND_ENV,
+      `${backendRoot}/backendcf/.env`,
+      `${backendRoot}/backend/cf/.env`,
+      `${backendRoot}/backend/cf/.env.example`
+    ].filter((p): p is string => !!p);
+
+    for (const envPath of candidates) {
+      if (!existsSync(envPath)) continue;
+      try {
+        const m = readFileSync(envPath, 'utf8').match(/^MFA_ENCRYPTION_KEY=(.+)$/m);
+        if (m) {
+          key = m[1].trim();
+          break;
+        }
+      } catch {
+        // archivo ilegible: seguimos con el siguiente candidato
+      }
     }
   }
-  if (!key) return null;
+  if (!key) {
+    throw new Error(
+      'No se encontró MFA_ENCRYPTION_KEY. Defínela en el entorno o en el .env ' +
+        'del backend (usa BACKEND_ENV o BACKEND_ROOT para apuntar a él).'
+    );
+  }
 
   try {
     const { createDecipheriv } = await import('node:crypto');
@@ -219,25 +248,20 @@ export async function verifyMfaCode(page: Page, secret: string) {
 /** Resetea el MFA de un usuario vía backend (no UI). Necesita token de admin. */
 export async function resetMfaForUser(email: string) {
   // Usamos la DB directamente via psql, mucho más simple que el flujo API
-  const { exec } = await import('node:child_process');
-  await new Promise<void>((resolve, reject) => {
-    exec(
-      `docker exec backendcf-db psql -U backendcf -d backendcf -c "DELETE FROM mfa_recovery_code WHERE user_id=(SELECT id FROM app_user WHERE email='${email}'); DELETE FROM mfa_trusted_device WHERE user_id=(SELECT id FROM app_user WHERE email='${email}'); UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL WHERE email='${email}';" >/dev/null`,
-      (err) => (err ? reject(err) : resolve())
-    );
-  });
+  await psql(
+    `DELETE FROM mfa_recovery_code WHERE user_id=(SELECT id FROM app_user WHERE email='${email}');` +
+      ` DELETE FROM mfa_trusted_device WHERE user_id=(SELECT id FROM app_user WHERE email='${email}');` +
+      ` UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL,` +
+      ` failed_login_attempts=0, locked_until=NULL WHERE email='${email}';`
+  );
 }
 
 export async function clearAllBookings() {
-  const { exec } = await import('node:child_process');
-  await new Promise<void>((resolve, reject) => {
-    // audit_log es inmutable (trigger BEFORE DELETE) — deshabilitarlo temporalmente.
-    // El test de "crear reserva" no necesita audit_log limpio.
-    exec(
-      `docker exec backendcf-db psql -U backendcf -d backendcf -c "ALTER TABLE audit_log DISABLE TRIGGER USER; DELETE FROM bookings; ALTER TABLE audit_log ENABLE TRIGGER USER;" >/dev/null 2>&1`,
-      (err) => (err ? reject(err) : resolve())
-    );
-  });
+  // audit_log es inmutable (trigger BEFORE DELETE) — deshabilitarlo temporalmente.
+  // El test de "crear reserva" no necesita audit_log limpio.
+  await psql(
+    'ALTER TABLE audit_log DISABLE TRIGGER USER; DELETE FROM bookings; ALTER TABLE audit_log ENABLE TRIGGER USER;'
+  );
 }
 
 export { FRONTEND, BACKEND };

@@ -22,6 +22,58 @@ ADMIN_PASS="${ADMIN_PASS:-Admin123!Pass}"
 PROF_PASS="${PROF_PASS:-Prof123!Pass}"
 CUST_PASS="${CUST_PASS:-Client123!Pass}"
 
+# ---------------------------------------------------------------------------
+# Acceso a la base de datos.
+#
+# Hay dos Postgres posibles: el contenedor Docker `backendcf-db` o un Postgres
+# local. Se resuelve por E2E_DB_MODE (docker|local) con auto-detección.
+# Antes estaba fijado a `docker exec backendcf-db`, lo que rompía la suite
+# cuando el backend corría contra otro Postgres.
+# ---------------------------------------------------------------------------
+DB_CONTAINER="${E2E_DB_CONTAINER:-backendcf-db}"
+DB_MODE="${E2E_DB_MODE:-auto}"
+DB_HOST="${E2E_DB_HOST:-127.0.0.1}"
+DB_PORT="${E2E_DB_PORT:-55432}"
+DB_NAME="${E2E_DB_NAME:-bookly_test}"
+DB_USER="${E2E_DB_USER:-bookly_test}"
+DB_PASSWORD="${E2E_DB_PASSWORD:-bookly_test_local_2026}"
+
+if [[ "$DB_MODE" == "auto" ]]; then
+  # La autodetección debe seguir a la base que USA EL BACKEND, no a la que
+  # "está corriendo" en Docker: si el backend apunta a un Postgres local y el
+  # contenedor a otra base, el seed no tocaría los datos que ve la app.
+  BACKEND_PID="$(ps -eo pid,args | grep '[b]ackendcf-0.0.1-SNAPSHOT.jar' | awk '{print $1}' | head -1)"
+  BACKEND_DB_URL=""
+  if [[ -n "$BACKEND_PID" && -r "/proc/$BACKEND_PID/environ" ]]; then
+    BACKEND_DB_URL="$(tr '\0' '\n' < "/proc/$BACKEND_PID/environ" | sed -n 's/^DB_URL=//p' | head -1)"
+  fi
+  if [[ -z "$BACKEND_DB_URL" ]]; then
+    BACKEND_DB_URL="${DB_URL:-}"
+  fi
+
+  if [[ -n "$BACKEND_DB_URL" ]]; then
+    if [[ "$BACKEND_DB_URL" == *"localhost"* || "$BACKEND_DB_URL" == *"127.0.0.1"* ]]; then
+      DB_MODE="local"
+    else
+      DB_MODE="docker"
+    fi
+  elif docker inspect -f '{{.State.Running}}' "$DB_CONTAINER" >/dev/null 2>&1 \
+       && [[ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER" 2>/dev/null)" == "true" ]]; then
+    DB_MODE="docker"
+  else
+    DB_MODE="local"
+  fi
+fi
+
+# psql <sql>  -> ejecuta la sentencia y muestra la salida.
+psql_run() {
+  if [[ "$DB_MODE" == "docker" ]]; then
+    docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -c "$1"
+  else
+    PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "$1"
+  fi
+}
+
 log()  { printf '\033[0;36m[seed]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[0;32m[ok]\033[0m   %s\n' "$*"; }
 warn() { printf '\033[0;33m[warn]\033[0m %s\n' "$*"; }
@@ -56,7 +108,7 @@ if [[ -z "$ADMIN_TOKEN" || "$ADMIN_TOKEN" == "None" ]]; then
 
     if [[ -z "$SECRET" || "$SECRET" == "None" ]]; then
       warn "MFA ya enrolado (secret desconocido). Reseteando MFA del admin en la DB…"
-      docker exec backendcf-db psql -U backendcf -d backendcf -c \
+      psql_run \
         "UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL, failed_login_attempts=0, locked_until=NULL WHERE email='$ADMIN_EMAIL';" >/dev/null 2>&1 || true
       LOGIN_JSON="$(admin_login)"
       ADMIN_TOKEN="$(printf '%s' "$LOGIN_JSON" | jqv "['accessToken']")"
@@ -153,7 +205,7 @@ for s in (data if isinstance(data, list) else data.get('content', [])):
 
 log "Asegurando servicios de dominio…"
 # Limpia servicios basura que dejaron corridas anteriores de las specs.
-docker exec backendcf-db psql -U backendcf -d backendcf -c \
+psql_run \
   "DELETE FROM profesional_servicio WHERE servicio_id IN (SELECT id FROM servicios WHERE nombre LIKE 'E2E%');
    DELETE FROM servicios WHERE nombre LIKE 'E2E%';" >/dev/null 2>&1 || true
 for spec in "${SERVICES[@]}"; do
@@ -285,9 +337,9 @@ for u in items:
   # Normaliza la especialidad y el nombre visible: si quedaron con la lista de
   # servicios pegada (un seed anterior), los corregimos en la DB para que la UI
   # muestre solo la especialidad real.
-  docker exec backendcf-db psql -U backendcf -d backendcf -c \
+  psql_run \
     "UPDATE profesionales SET especialidad = '$specialty' WHERE id = '$pid' AND especialidad <> '$specialty';" >/dev/null 2>&1 || true
-  docker exec backendcf-db psql -U backendcf -d backendcf -c \
+  psql_run \
     "UPDATE app_user SET full_name = '$fullname' WHERE id = '$pid' AND full_name <> '$fullname';" >/dev/null 2>&1 || true
 
   # Asignar servicios (PUT es idempotente: reemplaza el conjunto completo).
@@ -374,7 +426,7 @@ items = d if isinstance(d,list) else d.get('content', d.get('usuarios', []))
 for u in items:
     if u.get('email')==sys.argv[1]: print(u.get('id','')); break
 " "$email")"
-  [[ -n "$cid" ]] && docker exec backendcf-db psql -U backendcf -d backendcf -c \
+  [[ -n "$cid" ]] && psql_run \
     "UPDATE app_user SET full_name = '${CUST_NAMES[$email]}' WHERE id = '$cid' AND full_name <> '${CUST_NAMES[$email]}';" >/dev/null 2>&1 || true
 done
 
@@ -524,7 +576,7 @@ fi
 # de la pantalla y calculan el TOTP), lo dejamos SIN enrolar al final.
 # El global-setup de Playwright también lo resetea antes de cada corrida.
 log "Restableciendo MFA del admin para el flujo UI…"
-docker exec backendcf-db psql -U backendcf -d backendcf -c \
+psql_run \
   "DELETE FROM mfa_trusted_device; DELETE FROM mfa_recovery_code; UPDATE app_user SET mfa_enabled=false, mfa_secret_encrypted=NULL, failed_login_attempts=0, locked_until=NULL WHERE email='$ADMIN_EMAIL';" >/dev/null 2>&1 || true
 ok "  admin listo para /login/mfa-setup"
 

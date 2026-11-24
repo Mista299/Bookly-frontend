@@ -1,7 +1,13 @@
 <script lang="ts">
   interface Props {
     label?: string;
-    value?: string;
+    /**
+     * Valor del campo. Se mantiene siempre como texto (una cadena), incluso
+     * en los `<input type="number">`: así el binding es predecible y quien
+     * lo use convierte con `Number(...)` cuando lo necesite. La cadena
+     * vacía representa "sin valor".
+     */
+    value?: string | number | null;
     type?: 'text' | 'email' | 'password' | 'number' | 'tel' | 'url';
     placeholder?: string;
     error?: string | null;
@@ -54,7 +60,8 @@
     {min}
     {max}
     {step}
-    bind:value
+    value={value ?? ''}
+    oninput={(e) => (value = e.currentTarget.value)}
     aria-invalid={!!error}
     aria-describedby={error ? `${fieldId}-err` : helper ? `${fieldId}-help` : undefined}
     class="field__input"

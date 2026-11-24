@@ -25,6 +25,9 @@
     "mfa:codigo": "node scripts/mfa-codigo.mjs",
     "mfa:reset": "node scripts/mfa-codigo.mjs --reset",
     "mfa:enrolar": "node scripts/enrolar-mfa.mjs",
+    "dataload": "node scripts/dataload.mjs",
+    "dataload:reset": "node scripts/dataload.mjs --reset",
+    "dataload:verificar": "bash scripts/dataload-verify.sh",
     "celular:desarrollo:watch": "bash scripts/desarrollo.sh --watch",
     "celular:desarrollo:sin-mirror": "bash scripts/desarrollo.sh --sin-mirror"
   },

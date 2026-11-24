@@ -55,7 +55,6 @@ test.describe('Admin → Servicios', () => {
     await expect(page).toHaveURL(/\/admin\/services\/[^/]+$/, { timeout: 10_000 });
     await expect(page.getByRole('heading', { name: uniqueName })).toBeVisible();
   });
-
   test('detalle de servicio muestra bloque de asignación de profesionales', async ({ page }) => {
     await clearAuth(page);
     await loginAdmin(page);

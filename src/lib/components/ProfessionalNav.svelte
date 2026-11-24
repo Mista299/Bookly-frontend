@@ -1,15 +1,27 @@
 <script lang="ts">
   import { page } from '$app/stores';
   import { auth } from '$lib/stores/auth';
-  import { Home, CalendarDays, ListChecks, UserRound, LogOut, BookOpen, Clock4 } from 'lucide-svelte';
+  import {
+    Home,
+    CalendarDays,
+    ListChecks,
+    UserRound,
+    LogOut,
+    BookOpen,
+    Clock4,
+    CalendarOff
+  } from 'lucide-svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import { goto } from '$app/navigation';
 
+  // La barra inferior de móvil muestra como máximo 4 destinos + "Más";
+  // "Bloqueos" queda, por tanto, dentro del panel "Más" en móvil.
   const items = [
     { href: '/professional', label: 'Inicio', icon: Home, exact: true },
     { href: '/professional/agenda', label: 'Mi agenda', icon: CalendarDays },
     { href: '/professional/schedule', label: 'Horario', icon: Clock4 },
     { href: '/professional/turns', label: 'Turnos', icon: ListChecks },
+    { href: '/professional/blocks', label: 'Bloqueos', icon: CalendarOff },
     { href: '/professional/profile', label: 'Perfil', icon: UserRound }
   ];
 

@@ -10,10 +10,14 @@
     options: Option[];
     placeholder?: string;
     error?: string | null;
+    /** Texto de ayuda bajo el campo. */
+    helper?: string | null;
     required?: boolean;
     disabled?: boolean;
     id?: string;
     name?: string;
+    /** Se dispara cuando el usuario elige otra opción. */
+    onchange?: (value: string) => void;
   }
 
   let {
@@ -22,13 +26,19 @@
     options,
     placeholder,
     error = null,
+    helper = null,
     required = false,
     disabled = false,
     id,
-    name
+    name,
+    onchange
   }: Props = $props();
 
   const fieldId = $derived(id ?? `select-${Math.random().toString(36).slice(2, 8)}`);
+
+  function handleChange(event: Event & { currentTarget: HTMLSelectElement }) {
+    onchange?.(event.currentTarget.value);
+  }
 </script>
 
 <div class="field" class:has-error={!!error}>
@@ -45,6 +55,7 @@
       {disabled}
       {required}
       bind:value
+      onchange={handleChange}
       class="field__select"
       aria-invalid={!!error}
     >
@@ -72,6 +83,8 @@
   </div>
   {#if error}
     <p class="field__error">{error}</p>
+  {:else if helper}
+    <p class="field__helper" id={`${fieldId}-help`}>{helper}</p>
   {/if}
 </div>
 
@@ -137,5 +150,10 @@
   .field__error {
     font-size: $fs-xs;
     color: $danger;
+  }
+
+  .field__helper {
+    font-size: $fs-xs;
+    color: $muted;
   }
 </style>

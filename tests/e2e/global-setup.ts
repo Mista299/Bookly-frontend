@@ -1,4 +1,5 @@
-import { exec, execSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
+import { psql } from './db';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -32,8 +33,7 @@ export default async function globalSetup() {
   }
 
   // 2-4) Limpieza determinista.
-  await new Promise<void>((resolve, reject) => {
-    const sql = `
+  const sql = `
       DELETE FROM mfa_recovery_code;
       DELETE FROM mfa_trusted_device;
       UPDATE app_user SET mfa_enabled = false, mfa_secret_encrypted = NULL, failed_login_attempts = 0, locked_until = NULL;
@@ -41,11 +41,7 @@ export default async function globalSetup() {
       DELETE FROM servicios WHERE nombre LIKE 'E2E%';
       DELETE FROM app_user WHERE email LIKE 'e2e+%@bookly.local';
     `
-      .replace(/\s+/g, ' ')
-      .trim();
-    exec(
-      `docker exec backendcf-db psql -U backendcf -d backendcf -c "${sql}" >/dev/null 2>&1`,
-      (err) => (err ? reject(err) : resolve())
-    );
-  });
+    .replace(/\s+/g, ' ')
+    .trim();
+  await psql(sql);
 }

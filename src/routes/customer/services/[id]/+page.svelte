@@ -9,7 +9,7 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import { serviceService } from '$lib/services/service';
   import { availabilityService } from '$lib/services/availability';
-  import { bookingService } from '$lib/services/booking';
+  import { bookingService, classifyBookingRejection } from '$lib/services/booking';
   import { toasts } from '$lib/stores/toasts';
   import { auth } from '$lib/stores/auth';
   import { formatApiError, isApiError } from '$lib/services/errors';
@@ -44,6 +44,9 @@
   let submitting = $state(false);
   let notFound = $state(false);
   let availMessage = $state<string | null>(null);
+  // Mensaje en línea que explica por qué el backend rechazó la reserva
+  // (p. ej. HU-12: el recurso físico del servicio ya está ocupado).
+  let rejectionMessage = $state<string | null>(null);
 
   const today = new Date();
   const isToday = $derived(isSameDay(date, today));
@@ -160,6 +163,8 @@
   function handleSlotClick(slot: TimeSlot) {
     if (slot.state !== 'AVAILABLE') return;
     selectedSlot = slot.start;
+    // El mensaje anterior ya no aplica: el cliente eligió otra franja.
+    rejectionMessage = null;
   }
 
   async function confirmBooking() {
@@ -199,12 +204,23 @@
       selectedSlot = null;
       await goto('/customer/agenda');
     } catch (err) {
-      if (isApiError(err) && err.errorCode === 'BOOKING_CONFLICT') {
-        toasts.push('Ese horario ya no está disponible, elige otro.', 'warning');
+      const rejection = classifyBookingRejection(err);
+      if (rejection.kind === 'slotTaken') {
+        toasts.push(rejection.message, 'warning');
+        selectedSlot = null;
+        rejectionMessage = null;
+        await loadAvailability();
+      } else if (rejection.kind === 'resourceUnavailable') {
+        // HU-12: el servicio necesita un recurso físico y ya no queda ninguno
+        // libre en esa franja. No es un error del cliente, así que se avisa con
+        // tono de advertencia y además se explica en línea, junto al selector
+        // de horarios, para que se entienda por qué se rechazó la reserva.
+        toasts.push(rejection.message, 'warning');
+        rejectionMessage = rejection.message;
         selectedSlot = null;
         await loadAvailability();
       } else {
-        toasts.push(formatApiError(err, 'No se pudo confirmar la reserva.'), 'danger');
+        toasts.push(rejection.message, 'danger');
       }
     } finally {
       submitting = false;
@@ -305,6 +321,12 @@
             />
           {/if}
         </div>
+
+        {#if rejectionMessage}
+          <p class="picker__reject" role="alert" data-od-id="customer-booking-rejection">
+            {rejectionMessage}
+          </p>
+        {/if}
 
         {#if needsMoreAnticipation}
           <p class="picker__warn" role="status">
@@ -488,6 +510,20 @@
     border: 1px solid rgba(232, 124, 104, 0.25);
     padding: $space-3 $space-4;
     border-radius: $radius-md;
+  }
+
+  // Aviso de reserva rechazada por el backend (p. ej. HU-12: el recurso físico
+  // del servicio ya está ocupado). Se mantiene junto al selector de horarios.
+  .picker__reject {
+    margin-top: $space-3;
+    font-size: $fs-sm;
+    color: $text;
+    background: $surface;
+    border: 1px solid $border;
+    border-left: 3px solid $plum;
+    padding: $space-3 $space-4;
+    border-radius: $radius-md;
+    line-height: $lh-relaxed;
   }
 
   .cta {

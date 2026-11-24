@@ -11,7 +11,9 @@
     LogOut,
     BookOpen,
     Users,
-    FileClock
+    FileClock,
+    ChartNoAxesColumn,
+    Package
   } from 'lucide-svelte';
   import { goto } from '$app/navigation';
 
@@ -20,6 +22,10 @@
     { href: '/admin/services', label: 'Servicios', icon: Scissors },
     { href: '/admin/professionals', label: 'Profesionales', icon: UserRound },
     { href: '/admin/users', label: 'Usuarios', icon: Users },
+    // "Recursos" va después de los 4 destinos principales: en móvil la barra
+    // inferior solo muestra 4 y el resto se agrupa bajo "Más".
+    { href: '/admin/resources', label: 'Recursos', icon: Package },
+    { href: '/admin/reports', label: 'Reportes', icon: ChartNoAxesColumn },
     { href: '/admin/audit', label: 'Auditoría', icon: FileClock },
     { href: '/admin/agenda', label: 'Agenda', icon: CalendarDays },
     { href: '/admin/settings', label: 'Ajustes', icon: Settings }
