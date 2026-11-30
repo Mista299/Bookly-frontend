@@ -102,7 +102,7 @@
     <div class="groups" data-od-id="professional-turns-list">
       {#each grouped as [dateIso, list] (dateIso)}
         <section class="group">
-          <h3 class="group__title">{fmtGroup(dateIso)}</h3>
+          <h2 class="group__title">{fmtGroup(dateIso)}</h2>
           <ul class="list">
             {#each list as b (b.id)}
               <li class="row">
@@ -150,6 +150,7 @@
   .chip {
     border: 0;
     background: transparent;
+    min-height: $touch-target;
     padding: 6px 14px;
     border-radius: $radius-pill;
     font-size: $fs-sm;
@@ -171,6 +172,8 @@
   }
 
   .group__title {
+    // Es un encabezado de nivel 2 (cada grupo es un día dentro de la página):
+    // se mantiene con el aspecto de etiqueta, pero con la jerarquía correcta.
     font-size: $fs-xs;
     text-transform: uppercase;
     letter-spacing: $ls-wide;

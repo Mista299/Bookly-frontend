@@ -73,7 +73,32 @@
     const to = new Date();
     const from = new Date(to.getTime() - rangeDays * 24 * 60 * 60 * 1000);
     try {
-      result = await auditService.find({ from: from.toISOString(), to: to.toISOString(), page, size: 50 });
+      const pagina = await auditService.find({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        page,
+        size: 50
+      });
+
+      // El backend pagina de a 50 y no admite filtrar por tipo de acción.
+      // Si hay un filtro activo, el log entero se carga y se filtra en el
+      // cliente: si no, el filtro solo miraría la página visible y daría
+      // la impresión de que no hay eventos de ese tipo.
+      if (actionFilter !== 'ALL' && pagina.totalPages > 1) {
+        const todas = [...pagina.content];
+        for (let p = 1; p < pagina.totalPages; p++) {
+          const siguiente = await auditService.find({
+            from: from.toISOString(),
+            to: to.toISOString(),
+            page: p,
+            size: 50
+          });
+          todas.push(...siguiente.content);
+        }
+        result = { ...pagina, content: todas };
+      } else {
+        result = pagina;
+      }
     } catch (err) {
       result = null;
       const msg = (err as { message?: string })?.message ?? 'No se pudo cargar la bitácora.';
@@ -90,6 +115,16 @@
 
   function changeRange(days: number) {
     rangeDays = days;
+    page = 0;
+    void load();
+  }
+
+  /**
+   * Cambia el tipo de acción y recarga el log: el filtro necesita todas las
+   * páginas para cubrir el periodo completo, no solo la visible.
+   */
+  function changeActionFilter(value: 'ALL' | AuditActionType) {
+    actionFilter = value;
     page = 0;
     void load();
   }
@@ -179,7 +214,7 @@
   </div>
   <div class="chips" role="group" aria-label="Tipo de acción">
     {#each ACTIONS as a (a.value)}
-      <button type="button" class="chip" class:is-active={actionFilter === a.value} onclick={() => (actionFilter = a.value)}>
+      <button type="button" class="chip" class:is-active={actionFilter === a.value} onclick={() => changeActionFilter(a.value)}>
         {a.label}
       </button>
     {/each}
@@ -248,6 +283,7 @@
     background: $surface;
     color: $muted;
     border-radius: $radius-pill;
+    min-height: $touch-target;
     padding: 6px 14px;
     font: inherit;
     font-size: $fs-sm;

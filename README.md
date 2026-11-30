@@ -48,10 +48,9 @@ peticiones — ver el [README del backend](https://github.com/Code-Factory-Bookl
 ```bash
 npm run build      # genera el sitio estático en build/
 npm run preview    # sirve ese build localmente
-npx svelte-check   # chequeo de tipos de todo el proyecto (no hay script "check" en package.json)
+npm run check      # chequeo de tipos de todo el proyecto (svelte-check)
+npm run test:e2e   # suite Playwright (432 tests)
 ```
-
-No hay suite de pruebas automatizadas en este repo todavía.
 
 ## Estructura de rutas
 
@@ -60,12 +59,79 @@ Cada rol tiene su propio árbol de rutas y su propio layout (menú lateral, guar
 | Rol | Rutas |
 |---|---|
 | Público | `/login`, `/register` |
-| Cliente | `/customer`, `/customer/services`, `/customer/services/[id]`, `/customer/agenda`, `/customer/profile` |
+| Cliente | `/customer`, `/customer/services`, `/customer/services/[id]`, `/customer/agenda`, `/customer/history`, `/customer/profile` |
 | Profesional | `/professional`, `/professional/agenda`, `/professional/schedule`, `/professional/turns`, `/professional/profile` |
-| Administrador | `/admin`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]`, `/admin/professionals`, `/admin/roles`, `/admin/agenda`, `/admin/settings` |
+| Administrador | `/admin`, `/admin/services`, `/admin/services/new`, `/admin/services/[id]`, `/admin/professionals`, `/admin/roles`, `/admin/agenda`, `/admin/settings`, `/admin/reports`, `/admin/resources`, `/admin/audit` |
 
 El acceso a cada árbol lo decide `auth.ts` a partir del rol que trae el JWT (`CUSTOMER`,
 `PROFESSIONAL` o `ADMIN`); no hay rutas que mezclen roles.
+
+### Funcionalidad del Sprint 3
+
+| Ruta | HU | Qué hace |
+|---|---|---|
+| `/admin/reports` | HU-15, HU-16 | Ocupación de las agendas (por día y por profesional) y uso general de la plataforma (reservas, cancelaciones, ingresos y uso de recursos). El panel de uso exige MFA. |
+| `/admin/resources` | HU-11 | Inventario de recursos físicos de capacidad limitada y su asociación con servicios. |
+| `/customer/history` | HU-13 | Historial de reservas con filtros de estado y fecha, orden y paginación. |
+| `/professional/schedule` | HU-05 | Bloqueos temporales de agenda (componente `AgendaBlocks`). Si hay citas confirmadas en la franja, el backend rechaza el bloqueo y la pantalla lista las afectadas. |
+| `/professional/agenda` | HU-14 | Agenda del profesional por rango de fechas. |
+
+Cuando una reserva se rechaza porque el recurso físico del servicio ya no está
+libre, la pantalla de reserva lo explica con un aviso y sugiere otra franja.
+
+## Datos de demostración
+
+`npm run dataload` puebla la base con un salón de belleza completo y coherente:
+usuarios de los tres roles, catálogo de servicios, profesionales con **horarios
+de trabajo**, reservas pasadas y futuras, bloqueos de agenda, recursos físicos
+limitados y su auditoría.
+
+```bash
+npm run dataload           # genera los datos
+npm run dataload:reset     # borra lo anterior y regenera
+npm run dataload:verificar # 20 controles de integridad sobre los datos
+```
+
+Los datos son **deterministas** (semilla fija): la misma semilla produce siempre
+la misma base, así que las pruebas son reproducibles. Se cambia con
+`DATALOAD_SEED`.
+
+Las reservas no son aleatorias: cada una cae dentro del horario publicado de su
+profesional, dura lo que dura el servicio y no se solapa con otra (lo mismo que
+valida el backend al crearlas).
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | `admin@bookly.local` | `Admin123!Pass` (pide MFA) |
+| Profesional | `prof.sofia@bookly.local` | `Prof123!Pass` |
+| Cliente | `cliente.maria@bookly.local` | `Client123!Pass` |
+
+El administrador queda con MFA enrolado; el código de 6 dígitos se obtiene con
+`npm run mfa:codigo`.
+
+> Si después de generar los datos corrés la suite E2E, su seed agrega servicios
+> y reservas propios que no siguen estas reglas. Para volver al estado limpio:
+> `npm run dataload:reset`.
+
+## Aplicación Android (Capacitor)
+
+El mismo frontend se empaqueta como APK. El proyecto Android se genera y
+compila en local (no se versiona):
+
+```bash
+npm run android:apk          # APK debug
+npm run android:apk:release  # APK firmado
+npm run celular:conectar     # conectar un celular real (adb reverse + scrcpy)
+```
+
+El APK no usa el proxy de Vite: el WebView llama directo a la URL de
+`VITE_API_URL` (`.env.android`). Por eso el backend debe aceptar el origen
+`http://localhost` en CORS:
+
+```properties
+app.cors.allowed-origins=http://127.0.0.1:5173,http://localhost:5173,http://localhost
+```
+
 
 ## Autenticación y MFA
 

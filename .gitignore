@@ -27,3 +27,17 @@ build
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright
+test-results/
+playwright-report/
+.playwright-mcp/
+
+# Capacitor / Android
+# El proyecto Android se genera con `npm run android:sync` y se compila con
+# Gradle: no se versiona ni la carpeta generada ni el build.
+android/
+build/
+.capacitor/
+*.keystore
+key.properties

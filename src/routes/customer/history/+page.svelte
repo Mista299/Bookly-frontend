@@ -192,6 +192,7 @@
     background: $surface;
     color: $muted;
     border-radius: $radius-pill;
+    min-height: $touch-target;
     padding: 6px 14px;
     font: inherit;
     font-size: $fs-sm;

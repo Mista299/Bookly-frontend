@@ -436,7 +436,7 @@
   }
 
   .date-input {
-    height: 36px;
+    height: var(--touch-target);
     padding: 0 $space-3;
     border: 1px solid $border;
     border-radius: $radius-pill;

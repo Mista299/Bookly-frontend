@@ -261,6 +261,7 @@
   .chip {
     border: 0;
     background: transparent;
+    min-height: $touch-target;
     padding: 6px 14px;
     border-radius: $radius-pill;
     font-size: $fs-sm;

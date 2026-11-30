@@ -10,7 +10,12 @@
     helper?: string;
     required?: boolean;
     disabled?: boolean;
-    autocomplete?: string;
+    /**
+     * Valor del atributo `autocomplete` del input. Se usa el tipo que
+     * define el DOM (FullAutoFill): declararlo como `string` no compila
+     * porque SvelteKit pasa el valor al atributo sin validarlo.
+     */
+    autocomplete?: import('svelte/elements').FullAutoFill;
     id?: string;
     name?: string;
     min?: number;
@@ -102,7 +107,8 @@
   }
 
   .field__required {
-    color: $coral;
+    // $coral no alcanza el contraste AA como texto (2.79:1 sobre blanco).
+    color: $danger;
     margin-left: 2px;
   }
 

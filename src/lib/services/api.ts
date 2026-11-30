@@ -2,6 +2,17 @@ import { browser } from '$app/environment';
 import type { ApiError } from '$lib/types/auth';
 
 export const TOKEN_KEY = 'bookly.token';
+export const UNAUTHORIZED_EVENT = 'bookly:unauthorized';
+
+/**
+ * URL base de la API.
+ *
+ * - En desarrollo web, el proxy de Vite sirve `/api` contra el backend local,
+ *   así que basta con la ruta relativa.
+ * - En el APK (Capacitor) no hay proxy: el WebView sirve la app desde
+ *   `https://localhost`, así que hace falta una URL absoluta. Se define con
+ *   VITE_API_URL en el build del APK (ver package.json → build:android).
+ */
 const API_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
 
 export const tokenStore = {
@@ -41,11 +52,26 @@ function buildApiError(status: number, payload: unknown, fallback: string): ApiE
     (obj && typeof obj.message === 'string' && obj.message) ||
     (typeof payload === 'string' && payload) ||
     fallback;
+
+  const details =
+    obj && typeof obj.details === 'object' && obj.details !== null
+      ? (obj.details as Record<string, string>)
+      : undefined;
+
+  const lockMinutes =
+    obj && typeof obj.lockMinutes === 'number'
+      ? obj.lockMinutes
+      : obj && details && typeof (details as Record<string, unknown>).lockMinutes === 'number'
+        ? ((details as Record<string, unknown>).lockMinutes as number)
+        : undefined;
+
   return {
     errorCode: obj && typeof obj.errorCode === 'string' ? obj.errorCode : undefined,
     message,
     status,
-    details: obj && typeof obj.details === 'object' ? (obj.details as Record<string, string>) : undefined
+    details,
+    lockMinutes,
+    traceId: obj && typeof obj.traceId === 'string' ? obj.traceId : undefined
   };
 }
 
@@ -83,7 +109,24 @@ export async function apiFetch<T>(
   const payload = await safeJson(response);
 
   if (response.status === 401) {
-    if (!silent401) tokenStore.clear();
+    // Solo cerramos la sesion si esta peticion se envio con un token que
+    // sigue siendo el vigente. Hay tres casos en los que NO hay que cerrar:
+    //
+    // 1. La peticion se envio sin token (p. ej. un onMount que se dispara
+    //    durante el login, antes de que se guarde el token).
+    // 2. El token de la peticion ya no es el actual (la sesion se renovo
+    //    mientras la peticion estaba en vuelo): el 401 es obsoleto.
+    // 3. silent401: el llamador ya sabe que va a recibir un 401.
+    const currentToken = tokenStore.get();
+    const sentWithCurrentToken = !!token && token === currentToken;
+    const isStale = !token || !sentWithCurrentToken;
+
+    if (!silent401 && !isStale) {
+      tokenStore.clear();
+      if (browser) {
+        window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+      }
+    }
     throw buildApiError(401, payload, 'No autorizado');
   }
 
@@ -93,3 +136,5 @@ export async function apiFetch<T>(
 
   return payload as T;
 }
+
+export const apiBaseUrl = API_URL;

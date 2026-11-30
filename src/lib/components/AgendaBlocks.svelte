@@ -26,6 +26,9 @@
   let endTime = $state(`${day}T18:00`);
   let reason = $state('');
 
+  // Error de validación del rango, mostrado junto al formulario.
+  let rangeError = $state<string | null>(null);
+
   // Rechazo del backend: citas que impiden el bloqueo o bloqueos con los que se cruza.
   let problem = $state<{ title: string; items: string[] } | null>(null);
 
@@ -51,6 +54,19 @@
 
   async function create() {
     problem = null;
+    rangeError = null;
+
+    // Validación en el cliente antes de gastar una llamada al backend: el
+    // rango debe estar completo y el final tiene que ser posterior al inicio.
+    if (!startTime || !endTime) {
+      rangeError = 'Indica desde y hasta.';
+      return;
+    }
+    if (new Date(endTime).getTime() <= new Date(startTime).getTime()) {
+      rangeError = 'El final debe ser posterior al inicio.';
+      return;
+    }
+
     saving = true;
     try {
       const created = await scheduleService.createBlock(professionalId, {
@@ -110,9 +126,14 @@
     <label class="field field--wide">
       <span>Motivo (opcional)</span>
       <input type="text" maxlength="200" placeholder="Ej.: vacaciones" bind:value={reason} />
+
     </label>
     <Button onclick={create} loading={saving}>Bloquear</Button>
   </div>
+
+  {#if rangeError}
+    <p class="range-error" role="alert">{rangeError}</p>
+  {/if}
 
   {#if problem}
     <div class="problem" role="alert">
@@ -203,6 +224,12 @@
     background: #fdecec;
     color: #8a1c1c;
     font-size: 14px;
+  }
+  .range-error {
+    margin-top: 12px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #8a1c1c;
   }
   .problem p {
     margin: 0 0 6px;

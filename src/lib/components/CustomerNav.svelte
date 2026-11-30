@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
+  import BottomNav from '$lib/components/BottomNav.svelte';
   import { auth } from '$lib/stores/auth';
   import { Home, Search, CalendarDays, UserRound, LogOut, BookOpen, History } from 'lucide-svelte';
   import { goto } from '$app/navigation';
@@ -70,6 +71,10 @@
     </div>
   {/if}
 </aside>
+
+<!-- Navegación inferior (móvil): como máximo 5 destinos y el resto bajo "Más".
+     El panel lateral se oculta en pantallas estrechas para no desbordar. -->
+<BottomNav {items} label="Secciones de cliente" moreLabel="Más" />
 
 <style lang="scss">
   @use '$lib/styles/tokens' as *;
@@ -219,63 +224,19 @@
     }
   }
 
+  // En móvil el panel lateral se oculta: la navegación la resuelve la barra
+  // inferior (BottomNav), que limita la cantidad de destinos a los que entran
+  // en pantalla. Con todos los destinos en fila el panel se salía del viewport
+  // y aparecía scroll horizontal.
   @media (max-width: #{$bp-lg - 1px}) {
     .nav {
-      position: fixed;
-      top: auto;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-around;
-      width: auto;
-      height: auto;
-      min-height: var(--nav-h);
-      padding: $space-2 $space-3;
-      border-right: 0;
-      border-top: 1px solid $border;
-      background: $surface;
-      z-index: $z-sticky;
-      gap: 0;
-    }
-
-    .nav__brand,
-    .nav__user {
       display: none;
     }
 
-    .nav__list {
-      flex-direction: row;
-      flex: 1;
-      justify-content: space-around;
-      margin: 0;
-    }
 
-    .nav__item {
-      flex-direction: column;
-      gap: 2px;
-      padding: $space-2 $space-2;
-      font-size: 11px;
-      min-height: 56px;
-      min-width: 64px;
-      justify-content: center;
-    }
 
-    .nav__item-label {
-      font-size: 11px;
-    }
 
-    @media (max-width: 359px) {
-      .nav__item {
-        min-width: 56px;
-        padding: $space-2 $space-1;
-      }
 
-      .nav__item-label {
-        font-size: 10px;
-      }
-    }
 
     @media (max-width: 339px) {
       .nav__item-label {

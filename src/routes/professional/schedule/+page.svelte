@@ -164,6 +164,31 @@
     gap: 12px;
     align-items: end;
   }
+  /* Los campos de una celda de grid tienen `min-width: auto` por defecto, así
+     que un <select> largo impide que la columna se encoja y la fila empuja la
+     página a un ancho mayor que el viewport. Con `min-width: 0` las columnas
+     `fr` se reparten el espacio disponible. */
+  .slot > * {
+    min-width: 0;
+  }
+  /* Los campos ocupan el ancho de su columna: si se deja su tamaño
+     intrínseco, el ancho mínimo del contenido empuja el viewport por encima
+     del ancho real de la pantalla y la página desborda. */
+  .slot .field select,
+  .slot .field input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* En pantallas estrechas las cuatro columnas no caben: la fila se
+     apila y cada campo ocupa el ancho disponible. Sin esto la página
+     desbordaba en horizontal (y en modo emulado el viewport se expandía). */
+  @media (max-width: 359px) {
+    .slot {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+  }
   .field {
     display: grid;
     gap: 4px;
@@ -177,6 +202,7 @@
     border-radius: 8px;
     font: inherit;
     background: #fff;
+    min-height: var(--touch-target);
   }
   .remove {
     background: none;

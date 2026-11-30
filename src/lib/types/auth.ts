@@ -27,6 +27,12 @@ export interface ApiError {
   message: string;
   status: number;
   details?: Record<string, string>;
+  /**
+   * Minutos restantes de bloqueo cuando el login supera el máximo de
+   * intentos. El backend lo manda en el cuerpo del error (HU-17).
+   */
+  lockMinutes?: number;
+  traceId?: string;
 }
 export interface MfaChallenge {
   mfaRequired: true;

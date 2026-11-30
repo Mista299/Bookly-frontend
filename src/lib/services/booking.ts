@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
 import { serviceService } from './service';
+import { formatApiError, isApiError } from './errors';
 import type {
   Booking,
   BookingHistoryPage,
@@ -8,6 +9,47 @@ import type {
   CancelBookingResult,
   ProfessionalAgenda
 } from '$lib/types/booking';
+
+/**
+ * Motivo por el que el backend rechazó la reserva.
+ *
+ * - `slotTaken`: el horario ya está ocupado. El backend lo reporta como
+ *   `SLOT_OCUPADO` (antes `BOOKING_CONFLICT`, que se conserva por
+ *   compatibilidad con despliegues viejos).
+ * - `resourceUnavailable`: el servicio necesita un recurso físico y no queda
+ *   ninguno libre en esa franja (HU-12, RESOURCE_UNAVAILABLE). No es culpa del
+ *   cliente: el sistema de reservas no descuenta el inventario al mostrar la
+ *   disponibilidad, así que el bloqueo se descubre al confirmar.
+ * - `other`: cualquier otro error.
+ */
+export type BookingRejection =
+  | { kind: 'slotTaken'; message: string }
+  | { kind: 'resourceUnavailable'; message: string }
+  | { kind: 'other'; message: string };
+
+const SLOT_TAKEN_CODES = new Set(['BOOKING_CONFLICT', 'SLOT_OCUPADO']);
+
+export const BOOKING_REJECTION_MESSAGES = {
+  slotTaken: 'Ese horario ya no está disponible, elige otro.',
+  resourceUnavailable:
+    'Ese horario ya no tiene el equipo disponible. Elige otra franja para este servicio.',
+  other: 'No se pudo confirmar la reserva.'
+} as const;
+
+/** Traduce el error de la API a un motivo de rechazo accionable. */
+export function classifyBookingRejection(err: unknown): BookingRejection {
+  const code = isApiError(err) ? err.errorCode : undefined;
+  if (code && SLOT_TAKEN_CODES.has(code)) {
+    return { kind: 'slotTaken', message: BOOKING_REJECTION_MESSAGES.slotTaken };
+  }
+  if (code === 'RESOURCE_UNAVAILABLE') {
+    return { kind: 'resourceUnavailable', message: BOOKING_REJECTION_MESSAGES.resourceUnavailable };
+  }
+  return {
+    kind: 'other',
+    message: formatApiError(err, BOOKING_REJECTION_MESSAGES.other)
+  };
+}
 
 // El catálogo es público y pequeño; cachear por id evita pedirlo de nuevo en cada recarga.
 const serviceNameCache = new Map<string, string>();

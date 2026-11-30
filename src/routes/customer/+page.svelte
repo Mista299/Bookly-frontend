@@ -252,6 +252,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    // Area tactil: el enlace es un destino clicable, no texto en linea.
+    min-height: var(--touch-target);
+    padding: 0 $space-2;
     font-size: $fs-sm;
     color: $plum;
     font-weight: $fw-medium;

@@ -76,7 +76,10 @@
   }
 
   .btn--sm {
-    min-height: 36px;
+    // El tamaño compacto reduce el padding y la tipografía, pero no el área
+    // táctil: por debajo de 44px el botón es difícil de acertar con el dedo
+    // (WCAG 2.5.5).
+    min-height: var(--touch-target);
     padding: 0 $space-4;
     font-size: $fs-sm;
     border-radius: $radius-sm;

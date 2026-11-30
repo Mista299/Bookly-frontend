@@ -236,6 +236,13 @@ const BASE_CATEGORY_OPTIONS = [
     }
   }
 
+  // Tres columnas no entran en un celular: se apilan en una sola.
+  @media (max-width: #{$bp-sm}) {
+    .form__grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .form__field {
     display: flex;
     flex-direction: column;

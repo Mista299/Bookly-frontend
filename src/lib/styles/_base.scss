@@ -16,6 +16,11 @@ body {
   padding: 0;
   background: $ivory;
   color: $text;
+  // El documento no debe desplazarse de lado a lado en el celular. Los
+  // layouts que no caben se apilan con media queries (ver .slot y .form__grid);
+  // esto es la red de seguridad que evita que un descuadre puntual aparezca
+  // como scroll horizontal.
+  overflow-x: hidden;
   font-family: $font-body;
   font-size: $fs-base;
   line-height: $lh-normal;

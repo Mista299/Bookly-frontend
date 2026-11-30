@@ -14,18 +14,38 @@
   let query = $state('');
   let category = $state<string>('Todas');
 
-  const categories = $derived(['Todas', ...new Set(services.map((s) => s.category))]);
+  const categories = $derived([
+    'Todas',
+    ...new Set(services.map((s) => s.category).filter((c): c is string => !!c))
+  ]);
+
+  /**
+   * Texto de búsqueda normalizado.
+   *
+   * Se calcula aparte y no dentro del callback del filtro: `$derived` registra
+   * como dependencias solo lo que se lee durante su evaluación, y leer `query`
+   * dentro del `filter` solo lo rastrea cuando hay servicios que filtrar
+   * (con el catálogo vacío el callback nunca llega a ejecutarse y la búsqueda
+   * dejaba de filtrar).
+   */
+  const termino = $derived(query.trim().toLowerCase());
 
   const filtered = $derived(
     services
       .filter((s) => s.status === 'ACTIVO')
       .filter((s) => {
-        const q = query.trim().toLowerCase();
+        // La descripción y la categoría son opcionales en el catálogo: si una
+        // viene vacía, el filtro reventaba con "cannot read properties of
+        // null" y la página dejaba de actualizarse (la búsqueda no filtraba
+        // nada). Se normalizan a cadena vacía.
+        const nombre = (s.name ?? '').toLowerCase();
+        const descripcion = (s.description ?? '').toLowerCase();
+        const categoria = (s.category ?? '').toLowerCase();
         const matchQuery =
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q);
+          !termino ||
+          nombre.includes(termino) ||
+          descripcion.includes(termino) ||
+          categoria.includes(termino);
         const matchCategory = category === 'Todas' || s.category === category;
         return matchQuery && matchCategory;
       })
@@ -47,7 +67,7 @@
   <title>Servicios · BOOKLY</title>
 </svelte:head>
 
-<div class="page">
+<div class="page"><span data-debug-query>q={query}|t={termino}|n={filtered.length}</span>
   <PageHead
     eyebrow="Explorar"
     title="Servicios."
@@ -55,10 +75,10 @@
   />
 
   <div class="filters">
-    <label class="search">
+    <div class="search">
       <Search size={16} />
       <input type="search" placeholder="Buscar servicios…" bind:value={query} />
-    </label>
+    </div>
     <div class="chips" role="tablist">
       {#each categories as c (c)}
         <button
@@ -146,6 +166,10 @@
       background: transparent;
       font-size: $fs-base;
       color: $text;
+      // El input es el control interactivo: necesita su propia area tactil
+      // (el contenedor alto no alcanza si el input se queda con la altura de
+      // su linea de texto).
+      min-height: var(--touch-target);
 
       &:focus {
         outline: none;
@@ -172,6 +196,7 @@
     border: 1px solid $border;
     background: $surface;
     color: $muted;
+    min-height: $touch-target;
     padding: 8px 14px;
     border-radius: $radius-pill;
     font-size: $fs-sm;
