@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { clearAuth, loginAdmin } from './helpers';
+import { psql } from './db';
 
 /**
  * Escribe en un buscador y espera a que la app reaccione.
@@ -123,13 +124,24 @@ test.describe('Admin → Servicios', () => {
     const enviar = page.getByRole('button', { name: 'Crear servicio' });
     await expect(enviar).toBeVisible({ timeout: 15_000 });
     const uniqueName = `E2E Test Service ${Date.now()}`;
-    await page.getByLabel('Nombre').fill(uniqueName);
-    await page.getByLabel('Categoría').selectOption({ label: 'Barbería' });
-    await page.getByLabel('Duración (minutos)').fill('45');
-    await page.getByLabel('Precio (COP)').fill('30000');
-    await enviar.click();
-    await expect(page).toHaveURL(/\/admin\/services\/[^/]+$/, { timeout: 10_000 });
-    await expect(page.getByRole('heading', { name: uniqueName })).toBeVisible();
+    try {
+      await page.getByLabel('Nombre').fill(uniqueName);
+      await page.getByLabel('Categoría').selectOption({ label: 'Barbería' });
+      await page.getByLabel('Duración (minutos)').fill('45');
+      await page.getByLabel('Precio (COP)').fill('30000');
+      await enviar.click();
+      await expect(page).toHaveURL(/\/admin\/services\/[^/]+$/, { timeout: 10_000 });
+      await expect(page.getByRole('heading', { name: uniqueName })).toBeVisible();
+    } finally {
+      // El servicio se crea de verdad en la base de datos. Sin esta limpieza
+      // el catálogo de desarrollo se llena de servicios "E2E Test Service" y el
+      // conteo de servicios le cambia al usuario del bot mientras conversa.
+      await psql(
+        `DELETE FROM servicio_recurso WHERE servicio_id=(SELECT id FROM servicios WHERE nombre='${uniqueName}');` +
+          ` DELETE FROM profesional_servicio WHERE servicio_id=(SELECT id FROM servicios WHERE nombre='${uniqueName}');` +
+          ` DELETE FROM servicios WHERE nombre='${uniqueName}';`
+      ).catch(() => undefined);
+    }
   });
 
   test('detalle de servicio muestra los datos cargados del catálogo', async ({ page }) => {
